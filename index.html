@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AmanTech - نظام أمن الأطفال الذكي</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Cairo', sans-serif; }
+        .pulse-danger {
+            animation: pulseDanger 1.5s infinite;
+        }
+        @keyframes pulseDanger {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { box-shadow: 0 0 0 20px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col">
+
+    <header class="bg-slate-800 border-b border-slate-700 shadow-md">
+        <div class="max-w-7xl mx-auto px-4 py-4 flex justify-between items-center">
+            <div class="flex items-center space-x-3 space-x-reverse">
+                <div class="bg-indigo-600 text-white p-3 rounded-2xl shadow-lg shadow-indigo-500/30">
+                    <i class="fa-solid fa-shield-child text-2xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-2xl font-black bg-gradient-to-r from-indigo-400 to-cyan-400 bg-clip-text text-transparent">AmanTech IoT</h1>
+                    <p class="text-xs text-slate-400">نظام حماية ورصد خروج الأطفال بالذكاء الاصطناعي والاستشعار المزدوج</p>
+                </div>
+            </div>
+            <div class="flex items-center space-x-4 space-x-reverse">
+                <div id="connection-status" class="flex items-center space-x-2 space-x-reverse bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-3 py-1.5 rounded-full text-xs font-bold">
+                    <span class="w-2.5 h-2.5 bg-emerald-500 rounded-full animate-ping"></span>
+                    <span>ESP32 متصل (Online)</span>
+                </div>
+                <button onclick="toggleSimMode()" id="sim-mode-btn" class="bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-xl text-xs font-bold transition">
+                    وضع المحاكاة اليدوية
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+        <!-- Left Column: Status & Visualizer -->
+        <div class="lg:col-span-2 space-y-6">
+            
+            <!-- Alert Banner Container -->
+            <div id="alert-banner" class="hidden bg-red-600/20 border-2 border-red-500 text-red-200 p-5 rounded-3xl shadow-2xl pulse-danger flex items-center justify-between">
+                <div class="flex items-center space-x-4 space-x-reverse">
+                    <div class="bg-red-500 text-white p-4 rounded-2xl text-2xl animate-bounce">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-black text-red-400">تحذير أمني عاجل! طفل يحاول الخروج!</h3>
+                        <p class="text-sm text-red-300">المستشعر السفلي التقط جسماً بارتفاع أقل من 80 سم والمستشعر العلوي لا يقرأ.</p>
+                    </div>
+                </div>
+                <button onclick="dismissAlert()" class="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-xl font-bold text-sm shadow">
+                    إيقاف الإنذار
+                </button>
+            </div>
+
+            <!-- Door Simulation Visualizer Box -->
+            <div class="bg-slate-800 border border-slate-700 rounded-3xl p-6 shadow-xl relative overflow-hidden">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-lg font-bold flex items-center gap-2">
+                        <i class="fa-solid fa-door-open text-indigo-400"></i> نموذج الباب والحساسات (ESP32 Live View)
+                    </h2>
+                    <span class="text-xs bg-slate-700 text-slate-300 px-3 py-1 rounded-full font-mono">ESP32-WROOM-32</span>
+                </div>
+
+                <!-- Visual representation of door & height logic -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+                    
+                    <!-- Door Graphic Representation -->
+                    <div class="bg-slate-900 border-2 border-dashed border-slate-700 rounded-2xl p-6 flex flex-col items-center justify-center relative h-64">
+                        <div class="absolute inset-y-4 right-6 w-3 bg-slate-700 rounded-full"></div>
+                        
+                        <!-- High Sensor Indicator -->
+                        <div id="high-sensor-ind" class="absolute top-16 right-10 flex items-center space-x-2 space-x-reverse transition-all">
+                            <span class="w-4 h-4 rounded-full bg-slate-600 shadow-md" id="high-dot"></span>
+                            <span class="text-xs font-semibold bg-slate-800 px-2 py-0.5 rounded border border-slate-700">العلوي (140 سم)</span>
+                        </div>
+
+                        <!-- Low Sensor Indicator -->
+                        <div id="low-sensor-ind" class="absolute bottom-16 right-10 flex items-center space-x-2 space-x-reverse transition-all">
+                            <span class="w-4 h-4 rounded-full bg-slate-600 shadow-md" id="low-dot"></span>
+                            <span class="text-xs font-semibold bg-slate-800 px-2 py-0.5 rounded border border-slate-700">السفلي (50-80 سم)</span>
+                        </div>
+
+                        <!-- Object Indicator -->
+                        <div id="object-visual" class="transition-all duration-300 w-16 bg-indigo-500/20 border border-indigo-500/50 rounded-lg flex items-center justify-center text-indigo-300 text-xs font-bold" style="height: 40px; bottom: 40px; position: absolute; left: 40%;">
+                            فارغ
+                        </div>
+                        
+                        <div class="text-slate-500 text-xs mt-4">مسار الباب الذكي</div>
+                    </div>
+
+                    <!-- Sensor Status Cards -->
+                    <div class="space-y-4">
+                        <div class="bg-slate-900/80 border border-slate-700/80 p-4 rounded-2xl flex items-center justify-between">
+                            <div class="flex items-center space-x-3 space-x-reverse">
+                                <div id="low-icon-bg" class="w-10 h-10 rounded-xl bg-slate-800 flex items-center justify-center text-slate-400">
+                                    <i class="fa-solid fa-child"></i>
+                                </div>
+                                <div>
+                                    <h4 class="font-bold text-sm">المستشعر السفلي (Low Sensor)</h4>
+                                    <p class="text-xs text-slate-400">يكشف أطفال حتى 80 سم</p>
+                                </div>
+                            </div>
+                            <span id="low-status-badge" class="px-3 py-1 rounded-lg text-xs font-bold bg-slate-800 text-slate-400">غير مفعل</span>
+                        </div>
+
+                        <div class="bg-slate-900/80 border border-slate-700/80 p-4 rounded-2xl flex items-center justify-between">
+                            <div class="flex items-center space-x-3 space-x-reverse">
+                                <div id="high-icon-bg" class="w-10 h-10 rounded-xl bg-slate-800 flex items-center justify-center text-slate-400">
+                                    <i class="fa-solid fa-user"></i>
+                                </div>
+                                <div>
+                                    <h4 class="font-bold text-sm">المستشعر العلوي (High Sensor)</h4>
+                                    <p class="text-xs text-slate-400">يكشف البالغين (140 سم)</p>
+                                </div>
+                            </div>
+                            <span id="high-status-badge" class="px-3 py-1 rounded-lg text-xs font-bold bg-slate-800 text-slate-400">غير مفعل</span>
+                        </div>
+
+                        <div class="bg-slate-900/80 border border-slate-700/80 p-4 rounded-2xl flex items-center justify-between">
+                            <div class="flex items-center space-x-3 space-x-reverse">
+                                <div id="buzzer-icon-bg" class="w-10 h-10 rounded-xl bg-slate-800 flex items-center justify-center text-slate-400">
+                                    <i class="fa-solid fa-bell"></i>
+                                </div>
+                                <div>
+                                    <h4 class="font-bold text-sm">الإنذار الصوتي (Buzzer)</h4>
+                                    <p class="text-xs text-slate-400">تنبيه صوتي محلي</p>
+                                </div>
+                            </div>
+                            <span id="buzzer-status-badge" class="px-3 py-1 rounded-lg text-xs font-bold bg-slate-800 text-slate-400">مغلق (OFF)</span>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- Manual Simulation Panel (Hidden by default, toggled) -->
+                <div id="sim-panel" class="hidden mt-6 pt-6 border-t border-slate-700">
+                    <h3 class="text-sm font-bold text-indigo-400 mb-3">لوحة محاكاة مرور الأشخاص أمام الباب:</h3>
+                    <div class="grid grid-cols-3 gap-3">
+                        <button onclick="simulatePass('clear')" class="bg-slate-700 hover:bg-slate-600 p-3 rounded-xl text-xs font-bold transition">
+                            🚪 لا يوجد أحد (فارغ)
+                        </button>
+                        <button onclick="simulatePass('child')" class="bg-red-600/30 hover:bg-red-600/50 border border-red-500/50 p-3 rounded-xl text-xs font-bold transition text-red-200">
+                            👶 محاكاة مرور طفل (< 80 سم)
+                        </button>
+                        <button onclick="simulatePass('adult')" class="bg-emerald-600/30 hover:bg-emerald-600/50 border border-emerald-500/50 p-3 rounded-xl text-xs font-bold transition text-emerald-200">
+                            👨‍💼 محاكاة مرور بالغ (> 140 سم)
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Hardware Code Viewer Accordion -->
+            <div class="bg-slate-800 border border-slate-700 rounded-3xl p-6 shadow-xl">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-lg font-bold flex items-center gap-2">
+                        <i class="fa-solid fa-code text-cyan-400"></i> كود ESP32 البرمجي (Arduino C++)
+                    </h2>
+                    <button onclick="copyCode()" class="bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5">
+                        <i class="fa-regular fa-copy"></i> نسخ الكود
+                    </button>
+                </div>
+                <p class="text-xs text-slate-400 mb-4">هذا هو الكود المخصص لبرمجة متحكم ESP32 والتعامل مع مستشعرات الـ IR والبازر وربطه بالشبكة:</p>
+                <div class="bg-slate-950 rounded-2xl p-4 overflow-x-auto border border-slate-800 font-mono text-xs text-slate-300 max-h-80">
+<pre id="esp-code">
+#include &lt;WiFi.h&gt;
+#include &lt;WebServer.h&gt;
+
+// تعريف البنوط (Pins) لـ ESP32
+const int LOW_SENSOR_PIN = 25;   // مستشعر ارتفاع الطفل (تحت 80 سم)
+const int HIGH_SENSOR_PIN = 26;  // مستشعر ارتفاع البالغ (فوق 140 سم)
+const int BUZZER_PIN = 14;       // صفارة الإنذار
+
+// بيانات شبكة الواي فاي للـ ESP32 Hotspot أو الراوتر
+const char* ssid = "AmanTech_Smart_Gateway";
+const char* password = "securepassword123";
+
+WebServer server(80);
+
+void setup() {
+  Serial.begin(115200);
+  
+  pinMode(LOW_SENSOR_PIN, INPUT);
+  pinMode(HIGH_SENSOR_PIN, INPUT);
+  pinMode(BUZZER_PIN, OUTPUT);
+  
+  digitalWrite(BUZZER_PIN, LOW); // إيقاف البازر مبدئياً
+
+  // الاتصال أو إطلاق نقطة اتصال
+  WiFi.softAP(ssid, password);
+  Serial.println("AmanTech ESP32 AP Started!");
+  
+  server.on("/", handleRoot);
+  server.on("/status", handleStatus);
+  server.begin();
+}
+
+void loop() {
+  server.handleClient();
+  
+  // قراءة الحساسات (غالباً الـ IR Obstacle يعطي LOW عند استشعار جسم)
+  int lowState = digitalRead(LOW_SENSOR_PIN);
+  int highState = digitalRead(HIGH_SENSOR_PIN);
+
+  // منطق كشف محاولة خروج طفل
+  // نفترض أن HIGH يعني وجود جسم أمام الحساس
+  if (lowState == HIGH && highState == LOW) {
+    digitalWrite(BUZZER_PIN, HIGH); // تشغيل الإنذار الصوتي
+    Serial.println("ALERT: Child crossing detected!");
+  } else {
+    digitalWrite(BUZZER_PIN, LOW);  // إيقاف الإنذار (شخص بالغ أو لا يوجد أحد)
+  }
+  
+  delay(100);
+}
+
+void handleRoot() {
+  server.send(200, "text/html", "&lt;h1&gt;AmanTech ESP32 IoT Node Active&lt;/h1&gt;");
+}
+
+void handleStatus() {
+  String json = "{\"low\":" + String(digitalRead(LOW_SENSOR_PIN)) + ", \"high\":" + String(digitalRead(HIGH_SENSOR_PIN)) + "}";
+  server.send(200, "application/json", json);
+}
+</pre>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Right Column: Live Logs & Supervisor Activity -->
+        <div class="space-y-6">
+            
+            <!-- Quick System Info -->
+            <div class="bg-slate-800 border border-slate-700 rounded-3xl p-6 shadow-xl">
+                <h3 class="text-sm font-bold text-slate-300 mb-4 flex items-center gap-2">
+                    <i class="fa-solid fa-circle-info text-indigo-400"></i> معايير الارتفاع والتصميم
+                </h3>
+                <ul class="space-y-3 text-xs text-slate-400">
+                    <li class="flex justify-between items-center bg-slate-900/60 p-3 rounded-xl border border-slate-700/50">
+                        <span>الطفل المستهدف:</span>
+                        <span class="font-bold text-cyan-300">حتى 80 سم (سفلي فقط)</span>
+                    </li>
+                    <li class="flex justify-between items-center bg-slate-900/60 p-3 rounded-xl border border-slate-700/50">
+                        <span>الشخص البالغ:</span>
+                        <span class="font-bold text-emerald-300">140 سم (الاثنان معاً)</span>
+                    </li>
+                    <li class="flex justify-between items-center bg-slate-900/60 p-3 rounded-xl border border-slate-700/50">
+                        <span>بروتوكول الاتصال:</span>
+                        <span class="font-bold text-indigo-300">Wi-Fi & WebSockets</span>
+                    </li>
+                </ul>
+            </div>
+
+            <!-- Logs / Live Events Feed -->
+            <div class="bg-slate-800 border border-slate-700 rounded-3xl p-6 shadow-xl flex flex-col h-[420px]">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-sm font-bold flex items-center gap-2">
+                        <i class="fa-solid fa-clock-rotate-left text-indigo-400"></i> سجل تنبيهات الحضانة المباشر
+                    </h3>
+                    <button onclick="clearLogs()" class="text-xs text-slate-400 hover:text-slate-200 transition">مسح السجل</button>
+                </div>
+
+                <div id="logs-container" class="flex-1 overflow-y-auto space-y-2.5 pr-1 font-mono text-xs">
+                    <div class="bg-slate-900/80 border border-slate-800 p-3 rounded-xl flex items-center justify-between">
+                        <div class="flex items-center space-x-2 space-x-reverse">
+                            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                            <span class="text-slate-300">النظام يعمل وجاهز للمراقبة</span>
+                        </div>
+                        <span class="text-[10px] text-slate-500">الآن</span>
+                    </div>
+                </div>
+
+                <div class="mt-4 pt-3 border-t border-slate-700 text-center">
+                    <span class="text-[11px] text-slate-400">ميزة الإشعارات التلقائية الفورية مفعلة للمشرفين 🔔</span>
+                </div>
+            </div>
+
+        </div>
+
+    </main>
+
+    <footer class="bg-slate-800 border-t border-slate-700 text-center py-4 text-xs text-slate-400 mt-auto">
+        AmanTech Smart Child Security IoT System &copy; 2026 - جميع الحقوق محفوظة لمهندسي الأنظمة المدمجة
+    </footer>
+
+    <script>
+        let isSimMode = false;
+        let currentState = 'clear'; // 'clear', 'child', 'adult'
+        let audioCtx = null;
+
+        function toggleSimMode() {
+            isSimMode = !isSimMode;
+            const panel = document.getElementById('sim-panel');
+            const btn = document.getElementById('sim-mode-btn');
+            if(isSimMode) {
+                panel.classList.remove('hidden');
+                btn.classList.add('bg-indigo-600', 'text-white');
+                addLog('تم تفعيل وضع المحاكاة اليدوية للاختبار', 'info');
+            } else {
+                panel.classList.add('hidden');
+                btn.classList.remove('bg-indigo-600', 'text-white');
+                simulatePass('clear');
+            }
+        }
+
+        function simulatePass(type) {
+            currentState = type;
+            const lowDot = document.getElementById('low-dot');
+            const highDot = document.getElementById('high-dot');
+            const lowBadge = document.getElementById('low-status-badge');
+            const highBadge = document.getElementById('high-status-badge');
+            const buzzerBadge = document.getElementById('buzzer-status-badge');
+            const alertBanner = document.getElementById('alert-banner');
+            const objectVisual = document.getElementById('object-visual');
+            const lowIconBg = document.getElementById('low-icon-bg');
+            const highIconBg = document.getElementById('high-icon-bg');
+            const buzzerIconBg = document.getElementById('buzzer-icon-bg');
+
+            if(type === 'clear') {
+                // Clear
+                lowDot.className = 'w-4 h-4 rounded-full bg-slate-600 shadow-md';
+                highDot.className = 'w-4 h-4 rounded-full bg-slate-600 shadow-md';
+                lowBadge.className = 'px-3 py-1 rounded-lg text-xs font-bold bg-slate-800 text-slate-400';
+                lowBadge.innerText = 'لا شيء';
+                highBadge.className = 'px-3 py-1 rounded-lg text-xs font-bold bg-slate-800 text-slate-400';
+                highBadge.innerText = 'لا شيء';
+                buzzerBadge.className = 'px-3 py-1 rounded-lg text-xs font-bold bg-slate-800 text-slate-400';
+                buzzerBadge.innerText = 'مغلق (OFF)';
+                alertBanner.classList.add('hidden');
+                objectVisual.style.height = '10px';
+                objectVisual.style.bottom = '20px';
+                objectVisual.innerText = 'فارغ';
+                objectVisual.className = 'transition-all duration-300 w-16 bg-slate-800 border border-slate-700 rounded-lg flex items-center justify-center text-slate-500 text-xs font-bold';
+                
+                lowIconBg.className = 'w-10 h-10 rounded-xl bg-slate-800 flex items-center justify-center text-slate-400';
+                highIconBg.className = 'w-10 h-10 rounded-xl bg-slate-800 flex items-center justify-center text-slate-400';
+                buzzerIconBg.className = 'w-10 h-10 rounded-xl bg-slate-800 flex items-center justify-center text-slate-400';
+                stopBuzzerSound();
+
+            } else if(type === 'child') {
+                // Child Detected: Low sensor HIGH, High sensor LOW -> DANGER!
+                lowDot.className = 'w-4 h-4 rounded-full bg-red-500 shadow-lg shadow-red-500/50 animate-pulse';
+                highDot.className = 'w-4 h-4 rounded-full bg-slate-600 shadow-md';
+                lowBadge.className = 'px-3 py-1 rounded-lg text-xs font-bold bg-red-500/20 text-red-400 border border-red-500/30';
+                lowBadge.innerText = 'مستشعر (HIGH)';
+                highBadge.className = 'px-3 py-1 rounded-lg text-xs font-bold bg-slate-800 text-slate-400';
+                highBadge.innerText = 'طبيعي (LOW)';
+                buzzerBadge.className = 'px-3 py-1 rounded-lg text-xs font-bold bg-red-500 text-white animate-pulse';
+                buzzerBadge.innerText = 'إنذار فعال! (ON)';
+                alertBanner.classList.remove('hidden');
+                
+                objectVisual.style.height = '60px'; // Short height (< 80cm)
+                objectVisual.style.bottom = '30px';
+                objectVisual.innerText = 'طفل 👶';
+                objectVisual.className = 'transition-all duration-300 w-16 bg-red-500/20 border border-red-500 text-red-300 rounded-lg flex items-center justify-center text-xs font-bold shadow-lg';
+                
+                lowIconBg.className = 'w-10 h-10 rounded-xl bg-red-500/20 text-red-400 flex items-center justify-center';
+                highIconBg.className = 'w-10 h-10 rounded-xl bg-slate-800 flex items-center justify-center text-slate-400';
+                buzzerIconBg.className = 'w-10 h-10 rounded-xl bg-red-500 text-white flex items-center justify-center animate-bounce';
+                
+                playBuzzerSound();
+                addLog('⚠️ تحذير: طفل حاول الخروج وتم رصده بواسطة المستشعر السفلي فقط!', 'danger');
+
+            } else if(type === 'adult') {
+                // Adult Detected: Both sensors HIGH -> SAFE!
+                lowDot.className = 'w-4 h-4 rounded-full bg-emerald-500 shadow-lg shadow-emerald-500/50';
+                highDot.className = 'w-4 h-4 rounded-full bg-emerald-500 shadow-lg shadow-emerald-500/50';
+                lowBadge.className = 'px-3 py-1 rounded-lg text-xs font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
+                lowBadge.innerText = 'مستشعر (HIGH)';
+                highBadge.className = 'px-3 py-1 rounded-lg text-xs font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
+                highBadge.innerText = 'مستشعر (HIGH)';
+                buzzerBadge.className = 'px-3 py-1 rounded-lg text-xs font-bold bg-slate-800 text-slate-400';
+                buzzerBadge.innerText = 'مغلق (OFF)';
+                alertBanner.classList.add('hidden');
+                
+                objectVisual.style.height = '140px'; // Tall height (> 140cm)
+                objectVisual.style.bottom = '20px';
+                objectVisual.innerText = 'بالغ 👨‍💼';
+                objectVisual.className = 'transition-all duration-300 w-16 bg-emerald-500/20 border border-emerald-500 text-emerald-300 rounded-lg flex items-center justify-center text-xs font-bold shadow-lg';
+                
+                lowIconBg.className = 'w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center';
+                highIconBg.className = 'w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center';
+                buzzerIconBg.className = 'w-10 h-10 rounded-xl bg-slate-800 flex items-center justify-center text-slate-400';
+                
+                stopBuzzerSound();
+                addLog('✅ مرور شخص بالغ (تم تجاوز النظام بأمان دون إنذار)', 'safe');
+            }
+        }
+
+        function dismissAlert() {
+            document.getElementById('alert-banner').classList.add('hidden');
+            stopBuzzerSound();
+            addLog('تم إسكات وإنهاء الإنذار بواسطة المشرف', 'info');
+        }
+
+        function addLog(text, type) {
+            const container = document.getElementById('logs-container');
+            const time = new Date().toLocaleTimeString('ar-EG');
+            const dotColor = type === 'danger' ? 'bg-red-500' : type === 'safe' ? 'bg-emerald-500' : 'bg-cyan-500';
+            const textColor = type === 'danger' ? 'text-red-300' : type === 'safe' ? 'text-emerald-300' : 'text-slate-300';
+            
+            const item = document.createElement('div');
+            item.className = 'bg-slate-900/80 border border-slate-800 p-3 rounded-xl flex items-center justify-between animate-fade-in';
+            item.innerHTML = `
+                <div class="flex items-center space-x-2 space-x-reverse">
+                    <span class="w-2 h-2 rounded-full ${dotColor}"></span>
+                    <span class="${textColor}">${text}</span>
+                </div>
+                <span class="text-[10px] text-slate-500">${time}</span>
+            `;
+            container.insertBefore(item, container.firstChild);
+        }
+
+        function clearLogs() {
+            document.getElementById('logs-container').innerHTML = '';
+            addLog('تم مسح السجل', 'info');
+        }
+
+        function copyCode() {
+            const codeText = document.getElementById('esp-code').innerText;
+            navigator.clipboard.writeText(codeText);
+            alert('تم نسخ كود الـ ESP32 بنجاح!');
+        }
+
+        // Web Audio API for simulated buzzer sound
+        let buzzerInterval = null;
+        function playBuzzerSound() {
+            if(buzzerInterval) return;
+            try {
+                if(!audioCtx) {
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                buzzerInterval = setInterval(() => {
+                    if(!audioCtx) return;
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(800, audioCtx.currentTime);
+                    gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + 0.2);
+                }, 400);
+            } catch(e) {
+                console.log('Audio context not allowed yet');
+            }
+        }
+
+        function stopBuzzerSound() {
+            if(buzzerInterval) {
+                clearInterval(buzzerInterval);
+                buzzerInterval = null;
+            }
+        }
+
+        // Automatic random simulation loop if not in manual mode
+        setInterval(() => {
+            if(!isSimMode) {
+                // Random events simulation for demo liveliness
+                const rand = Math.random();
+                if(rand < 0.15 && currentState === 'clear') {
+                    simulatePass('child');
+                    setTimeout(() => { if(currentState === 'child') simulatePass('clear'); }, 4000);
+                } else if(rand > 0.85 && currentState === 'clear') {
+                    simulatePass('adult');
+                    setTimeout(() => { if(currentState === 'adult') simulatePass('clear'); }, 3000);
+                }
+            }
+        }, 6000);
+    </script>
+</body>
+</html>
